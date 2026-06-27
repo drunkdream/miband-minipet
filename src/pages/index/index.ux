@@ -1,0 +1,2146 @@
+<template>
+  <div class="screen">
+    <!-- LCD 扫描线叠加效果 -->
+    <div class="scanlines"></div>
+
+    <!-- 顶部操作按钮 -->
+    <div class="btn-bar" style="display: {{showEvolutionChoice || showMasteryPopup ? 'none' : 'flex'}};">
+      <!-- 蛋阶段按钮组 -->
+      <div class="btn-group" style="display: {{alive && stage === 0 ? 'flex' : 'none'}};">
+        <div class="action-btn btn-sun" onclick="eggSun">
+          <image class="btn-icon-img" src="/common/icon-sun.png"></image>
+          <text class="btn-label">阳光</text>
+        </div>
+        <div class="action-btn btn-rain" onclick="eggRain">
+          <image class="btn-icon-img" src="/common/icon-rain.png"></image>
+          <text class="btn-label">雨露</text>
+        </div>
+        <div class="action-btn btn-music" onclick="eggMusic">
+          <image class="btn-icon-img" src="/common/icon-music.png"></image>
+          <text class="btn-label">音乐</text>
+        </div>
+        <div class="action-btn btn-pet" onclick="eggPet">
+          <image class="btn-icon-img" src="/common/icon-pet.png"></image>
+          <text class="btn-label">抚摸</text>
+        </div>
+      </div>
+      <!-- 正常按钮组 -->
+      <div class="btn-group" style="display: {{alive && stage >= 1 ? 'flex' : 'none'}};">
+        <div class="action-btn btn-food" onclick="feedFood">
+          <image class="btn-icon-img" src="/common/{{btn1Icon}}"></image>
+          <text class="btn-label">{{btn1Label}}</text>
+        </div>
+        <div class="action-btn btn-water" onclick="feedWater">
+          <image class="btn-icon-img" src="/common/{{btn2Icon}}"></image>
+          <text class="btn-label">{{btn2Label}}</text>
+        </div>
+        <div class="action-btn btn-shot" onclick="btn4Click">
+          <image class="btn-icon-img" src="/common/{{btn3Icon}}"></image>
+          <text class="btn-label">{{btn3Label}}</text>
+        </div>
+        <div class="action-btn btn-play" onclick="giveShot">
+          <image class="btn-icon-img" src="/common/{{btn4Icon}}"></image>
+          <text class="btn-label">{{btn4Label}}</text>
+        </div>
+      </div>
+      <!-- 死亡复活按钮 -->
+      <div class="action-btn btn-revive" onclick="revivePet" style="display: {{alive ? 'none' : 'flex'}};">
+        <text class="btn-label">复活</text>
+      </div>
+    </div>
+
+    <!-- 宠物展示区 -->
+    <div class="pet-area" style="background-color: {{bgColor}};">
+      <!-- 消息弹框 -->
+      <div class="msg-box" style="opacity: {{msgOpacity}};">
+        <text class="msg-text">{{actionMsg}}</text>
+      </div>
+
+      <!-- 进化进度条 -->
+      <div class="evolve-bar" style="display: {{showEvolutionChoice ? 'none' : 'flex'}};">
+        <div class="evolve-bg">
+          <div class="evolve-fill" style="{{evolveWidth}}"></div>
+        </div>
+        <text class="evolve-label">进化 {{evolvePercent}}%</text>
+        <!-- 透明点击层，放在最上面避免 {{}} 干扰 -->
+        <div class="evolve-click" onclick="onEvolveTap"></div>
+      </div>
+
+      <!-- 底部通知（重新打开/进化等事件） -->
+      <div class="notif-box" style="opacity: {{notifOpacity}};">
+        <text class="notif-text">{{notifMsg}}</text>
+      </div>
+
+      <!-- 调试日志 -->
+      <div class="debug-box" if="{{debugEnabled}}">
+        <text class="debug-hdr" onclick="changeBgColor">[DEBUG] {{debugLogs.length}}条</text>
+        <text class="debug-log">{{debugText}}</text>
+      </div>
+
+      <!-- 睡眠覆盖层（饥饿或口渴为0时显示） -->
+      <div class="sleep-overlay" onclick="petInteract" style="display: {{alive && sleeping ? 'flex' : 'none'}};">
+        <image class="sleep-icon" src="/common/{{sleepIconSrc}}"></image>
+      </div>
+
+      <!-- 宠物精灵（存活且未睡眠时显示） -->
+      <div class="pet-group" style="display: {{alive && !sleeping ? 'flex' : 'none'}};">
+        <!-- 蛋阶段 (stage=0) -->
+        <div class="pet-sprite" style="opacity: {{stage === 0 ? 1 : 0}};">
+          <div class="egg-wrap" onclick="petInteract" style="transform: rotate({{eggTilt}}deg) scale({{animScale}});">
+            <image class="pet-img" src="/common/{{age >= 1 ? 'pet-egg-crack.png' : 'pet-egg.png'}}"></image>
+          </div>
+          <!-- 动作叠加层 -->
+          <div class="action-overlay" style="opacity: {{actionOverlay !== '' && stage === 0 ? 1 : 0}};">
+            <image class="action-icon" src="/common/{{actionOverlay === 'food' ? 'action-bowl.png' : actionOverlay === 'water' ? 'action-waterdish.png' : 'icon-shot.png'}}"></image>
+          </div>
+        </div>
+
+        <!-- 破壳阶段 (stage=1) -->
+        <div class="pet-sprite" style="opacity: {{stage === 1 ? 1 : 0}};">
+          <div class="hatch-wrap" onclick="petInteract" style="transform: translateY({{chickBob}}px) scale({{animScale}}) rotate({{animShake + animPetTilt}}deg);">
+            <image class="pet-img" src="/common/pet-hatch.png"></image>
+          </div>
+          <!-- 动作叠加层 -->
+          <div class="action-overlay" style="opacity: {{actionOverlay !== '' && stage === 1 ? 1 : 0}};">
+            <image class="action-icon" src="/common/{{actionOverlay === 'food' ? 'action-bowl.png' : actionOverlay === 'water' ? 'action-waterdish.png' : 'icon-shot.png'}}"></image>
+          </div>
+        </div>
+
+        <!-- 小鸡阶段 (stage=2) -->
+        <div class="pet-sprite" style="opacity: {{stage === 2 ? 1 : 0}};">
+          <div class="chick-wrap" onclick="petInteract" style="transform: translateY({{chickBob}}px) scale({{animScale}}) rotate({{animShake + animPetTilt}}deg);">
+            <image class="pet-img" src="/common/{{chickSrc}}"></image>
+          </div>
+          <!-- 动作叠加层 -->
+          <div class="action-overlay" style="opacity: {{actionOverlay !== '' && stage === 2 ? 1 : 0}};">
+            <image class="action-icon" src="/common/{{actionOverlay === 'food' ? 'action-bowl.png' : actionOverlay === 'water' ? 'action-waterdish.png' : 'icon-shot.png'}}"></image>
+          </div>
+        </div>
+
+        <!-- 成年鸡阶段 (stage=3) -->
+        <div class="pet-sprite" style="opacity: {{stage === 3 ? 1 : 0}};">
+          <div class="hen-wrap" onclick="petInteract" style="transform: translateY({{chickBob}}px) scale({{animScale}}) rotate({{animShake + animPetTilt}}deg);">
+            <image class="pet-img-hen" src="/common/{{henSrc}}"></image>
+          </div>
+          <!-- 动作叠加层 -->
+          <div class="action-overlay" style="opacity: {{actionOverlay !== '' && stage === 3 ? 1 : 0}};">
+            <image class="action-icon" src="/common/{{actionOverlay === 'food' ? 'action-bowl.png' : actionOverlay === 'water' ? 'action-waterdish.png' : 'icon-shot.png'}}"></image>
+          </div>
+        </div>
+      </div>
+
+      <!-- 墓碑（宠物死亡时显示） -->
+      <div class="tombstone-wrap" style="display: {{alive ? 'none' : 'flex'}};">
+        <image class="tombstone-img" src="/common/pet-tombstone.png"></image>
+        <text class="tombstone-text">已离世</text>
+      </div>
+
+      <!-- 阶段/天数标签（右上角） -->
+      <text class="stage-label" style="display: {{showEvolutionChoice ? 'none' : 'block'}};">{{stageText}}</text>
+      <text class="age-label" style="display: {{showEvolutionChoice ? 'none' : 'block'}};" onclick="onAgeTap">DAY {{age}}</text>
+
+      <!-- 隐藏功能按钮组（三击DAY显示） -->
+      <div class="hidden-btn-group" style="display: {{showRestart ? 'flex' : 'none'}};">
+        <div class="restart-btn" onclick="resetGame">
+          <text class="restart-text">重新开始</text>
+        </div>
+        <div class="speed-btn" onclick="skipToNextStage">
+          <text class="restart-text">穿越到下一阶段</text>
+        </div>
+      </div>
+
+      <!-- 进化分支选择弹窗 -->
+      <div class="evo-modal-overlay" style="display: {{showEvolutionChoice ? 'flex' : 'none'}};">
+        <div class="evo-modal">
+          <text class="evo-modal-title">{{allPathsMastered ? '恭喜完成所有进化方向！' : evoFromMastery ? '恭喜完成新的进化方向！' : '你的宠物已成年！'}}</text>
+          <text class="evo-modal-sub">{{allPathsMastered ? '你的宠物已成为一只霸王鸡' : evoFromMastery ? '选择下一个成长方向' : '选择未来的成长方向'}}</text>
+          <div class="evo-modal-restart" style="display: {{allPathsMastered ? 'flex' : 'none'}};" onclick="resetGame">
+            <text class="evo-modal-restart-text">重新开始游戏</text>
+          </div>
+          <div class="evo-modal-options">
+            <div class="{{'evo-option' + (isMastered('study') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('study')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('study')}}"></image>
+              <text class="evo-option-name">学习</text>
+              <text class="evo-option-desc">{{getEvoDesc('study')}}</text>
+              <text if="{{isMastered('study')}}" class="medal-badge">★</text>
+            </div>
+            <div class="{{'evo-option' + (isMastered('sports') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('sports')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('sports')}}"></image>
+              <text class="evo-option-name">运动</text>
+              <text class="evo-option-desc">{{getEvoDesc('sports')}}</text>
+              <text if="{{isMastered('sports')}}" class="medal-badge">★</text>
+            </div>
+            <div class="{{'evo-option' + (isMastered('beauty') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('beauty')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('beauty')}}"></image>
+              <text class="evo-option-name">选美</text>
+              <text class="evo-option-desc">{{getEvoDesc('beauty')}}</text>
+              <text if="{{isMastered('beauty')}}" class="medal-badge">★</text>
+            </div>
+          </div>
+          <div class="evo-modal-options">
+            <div class="{{'evo-option' + (isMastered('coding') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('coding')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('coding')}}"></image>
+              <text class="evo-option-name">编程</text>
+              <text class="evo-option-desc">{{getEvoDesc('coding')}}</text>
+              <text if="{{isMastered('coding')}}" class="medal-badge">★</text>
+            </div>
+            <div class="{{'evo-option' + (isMastered('cooking') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('cooking')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('cooking')}}"></image>
+              <text class="evo-option-name">厨艺</text>
+              <text class="evo-option-desc">{{getEvoDesc('cooking')}}</text>
+              <text if="{{isMastered('cooking')}}" class="medal-badge">★</text>
+            </div>
+            <div class="{{'evo-option' + (isMastered('zen') ? ' evo-option-done' : '')}}" onclick="tryChooseEvolution('zen')">
+              <image class="evo-option-icon" src="/common/{{getEvoIcon('zen')}}"></image>
+              <text class="evo-option-name">修禅</text>
+              <text class="evo-option-desc">{{getEvoDesc('zen')}}</text>
+              <text if="{{isMastered('zen')}}" class="medal-badge">★</text>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 精通祝贺弹窗 -->
+      <div class="evo-modal-overlay" style="display: {{showMasteryPopup ? 'flex' : 'none'}};">
+        <div class="evo-modal">
+          <image class="mastery-icon" src="/common/{{getEvoIcon(evolutionPath)}}"></image>
+          <text class="evo-modal-title">{{allPathsMastered ? '恭喜！' : '恭喜您已成为' + masteredPathName + '！'}}</text>
+          <text class="evo-modal-sub">{{allPathsMastered ? '所有成长方向已完成' : '是否继续选择其它进化方向？'}}</text>
+          <div class="evo-modal-options" style="display: {{allPathsMastered ? 'none' : 'flex'}};">
+            <div class="action-btn btn-food" onclick="continueEvolution(true)" style="width:90px;height:48px;">
+              <text class="btn-label">是</text>
+            </div>
+            <div class="action-btn btn-shot" onclick="continueEvolution(false)" style="width:90px;height:48px;">
+              <text class="btn-label">否</text>
+            </div>
+          </div>
+          <div class="action-btn btn-food" onclick="continueEvolution(true)" style="display: {{allPathsMastered ? 'flex' : 'none'}};width:120px;height:48px;">
+            <text class="btn-label">查看勋章</text>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部状态栏 -->
+
+      <!-- 底部状态栏 -->
+    <div class="status-bar" style="display: {{showEvolutionChoice || showMasteryPopup ? 'none' : 'flex'}};">
+      <div class="stat-row stat-food">
+        <image class="stat-icon-img" src="/common/{{statFoodIcon}}"></image>
+        <text class="stat-label">{{labelFood}}</text>
+        <div class="bar-bg">
+          <div class="bar-fill" style="width: {{hungerPercent}}%;"></div>
+        </div>
+        <text class="stat-val">{{hunger}}</text>
+      </div>
+      <div class="stat-row stat-water">
+        <image class="stat-icon-img" src="/common/{{statWaterIcon}}"></image>
+        <text class="stat-label">{{labelWater}}</text>
+        <div class="bar-bg">
+          <div class="bar-fill" style="width: {{thirstPercent}}%;"></div>
+        </div>
+        <text class="stat-val">{{thirst}}</text>
+      </div>
+      <div class="stat-row stat-mood">
+        <image class="stat-icon-img" src="/common/{{statMoodIcon}}"></image>
+        <text class="stat-label">{{labelMood}}</text>
+        <div class="bar-bg">
+          <div class="bar-fill" style="width: {{moodPercent}}%;"></div>
+        </div>
+        <text class="stat-val">{{mood}}</text>
+      </div>
+      <div class="stat-row stat-hp">
+        <image class="stat-icon-img" src="/common/{{statHealthIcon}}"></image>
+        <text class="stat-label">{{labelHealth}}</text>
+        <div class="bar-bg">
+          <div class="bar-fill" style="width: {{healthPercent}}%;"></div>
+        </div>
+        <text class="stat-val">{{health}}</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import storage from '@system.storage'
+
+// 演示加速：1分钟 = 1游戏天，tick 每5秒一次
+const TICK_MS = 5000
+const TICKS_PER_DAY = 12   // 12 ticks = 1天 (1分钟)
+const HUNGER_DECAY = 2     // 每tick扣
+const THIRST_DECAY = 3
+const MOOD_DECAY = 1
+const HEALTH_DECAY_THRESHOLD = 10  // hunger/thirst低于此值时掉血
+const HEALTH_DECAY = 5
+
+const STORAGE_KEY = 'minipet_save'
+const ALL_EVO_PATHS = ['study', 'sports', 'beauty', 'coding', 'cooking', 'zen']
+
+export default {
+  private: {
+    // 游戏状态
+    stage: 0,
+    age: 0,
+    hunger: 80,
+    thirst: 80,
+    mood: 70,
+    health: 100,
+    alive: true,
+    tickCount: 0,
+
+    // 睡眠状态
+    sleeping: false,
+
+    // 进化分支
+    showEvolutionChoice: false,
+    evolutionPath: '',
+    _evoBranchTick: 0,
+    masteredPaths: [],
+    showMasteryPopup: false,
+    masteredPathName: '',
+    _masteryTriggered: false,
+    allPathsMastered: false,
+    evoFromMastery: false,
+
+    // 按钮动态文本/图标
+    btn1Label: '喂食',
+    btn1Icon: 'icon-food.png',
+    btn2Label: '喂水',
+    btn2Icon: 'icon-water.png',
+    btn3Label: '打针',
+    btn3Icon: 'icon-shot.png',
+    btn4Label: '玩耍',
+    btn4Icon: 'icon-play.png',
+    btn4Action: 'playWith',
+
+    // 状态栏图标（可随进化路径切换）
+    statFoodIcon: 'icon-food.png',
+    statWaterIcon: 'icon-water.png',
+    statMoodIcon: 'icon-mood.png',
+    statHealthIcon: 'icon-hp.png',
+
+    // 动画状态
+    eggTilt: 0,
+    chickBob: 0,
+    actionMsg: '',
+    msgOpacity: 0,
+    notifMsg: '',
+    notifOpacity: 0,
+    // 动作动画
+    animScale: 1,
+    animShake: 0,
+    animPetTilt: 0,
+    actionOverlay: '',
+    chickSrc: 'pet-chick.png',
+    henSrc: 'pet-hen.png',
+    sleepIconSrc: 'icon-sleep-1.png',
+
+    // 计算属性（百分比）
+    hungerPercent: 80,
+    thirstPercent: 80,
+    moodPercent: 70,
+    healthPercent: 100,
+    evolvePercent: 0,
+    evolveWidth: 'width:0%',
+    stageText: 'EGG',
+    labelFood: '饱食',
+    labelWater: '口渴',
+    labelMood: '心情',
+    labelHealth: '生命',
+
+    // 内部定时器
+    _gameTimer: null,
+    _animTimer: null,
+    _msgTimer: null,
+    _notifTimer: null,
+    _animFrame: 0,
+    _saveTimer: null,
+
+    // 重新开始
+    showRestart: false,
+    _ageTapCount: 0,
+    _ageTapTimer: null,
+
+    // 调试
+    debugEnabled: false,
+    debugLogs: [],
+    debugText: '',
+    _debugBuffer: [],
+
+    // 背景颜色
+    bgColors: ['#6C5CE7', '#55CC55', '#FF6B6B', '#4ECDC4', '#FFD93D', '#FF9FF3', '#48DBFB', '#FFA502'],
+    bgColorIndex: 0,
+    bgColor: '#6C5CE7',
+  },
+
+  onInit() {
+    this.loadGame()
+  },
+
+  onShow() {
+    // 防止 onShow 重复触发 loadGame（onInit 已调用）
+    // 如需后台回来后刷新，通过定时器避免重复启动
+    this.loadGame()
+  },
+
+  onHide() {
+    // 切到后台时强制保存
+    this._saveNow()
+  },
+
+  onDestroy() {
+    this._saveNow()
+    if (this._gameTimer) clearInterval(this._gameTimer)
+    if (this._animTimer) clearInterval(this._animTimer)
+    if (this._saveTimer) clearTimeout(this._saveTimer)
+    if (this._notifTimer) clearTimeout(this._notifTimer)
+    if (this._ageTapTimer) clearTimeout(this._ageTapTimer)
+  },
+
+  loadGame() {
+    // 清除旧的定时器，防止多次调用导致重复启动
+    if (this._gameTimer) clearInterval(this._gameTimer)
+    if (this._animTimer) clearInterval(this._animTimer)
+    this._gameTimer = null
+    this._animTimer = null
+
+    storage.get({
+      key: STORAGE_KEY,
+      success: (data) => {
+        if (data) {
+          try {
+            const saved = JSON.parse(data)
+            const now = Date.now()
+            const elapsed = Math.floor((now - saved.lastSave) / TICK_MS)
+
+            this.stage = saved.stage || 0
+            this.age = saved.age || 0
+            this.hunger = saved.hunger != null ? saved.hunger : 80
+            this.thirst = saved.thirst != null ? saved.thirst : 80
+            this.mood = saved.mood != null ? saved.mood : 70
+            this.health = saved.health != null ? saved.health : 100
+            this.tickCount = saved.tickCount || 0
+            this.alive = saved.alive !== false
+            this.bgColorIndex = saved.bgColorIndex != null ? saved.bgColorIndex : 0
+            this.bgColor = this.bgColors[this.bgColorIndex] || this.bgColors[0]
+            this.evolutionPath = saved.evolutionPath || ''
+            this._evoBranchTick = saved._evoBranchTick || 0
+            this.masteredPaths = saved.masteredPaths || []
+
+            // 离线时间补算
+            // - 饥饿/口渴/心情：最多补算 720 ticks（1小时）
+            // - 生命值：每小时降低 5 点，20 小时归零
+            if (this.alive && elapsed > 0) {
+              const ticks = Math.min(elapsed, 720)
+              const hours = Math.floor(elapsed / 720)
+              const minutes = Math.floor(elapsed / TICKS_PER_DAY)
+              this.hunger = Math.max(0, this.hunger - HUNGER_DECAY * ticks)
+              this.thirst = Math.max(0, this.thirst - THIRST_DECAY * ticks)
+              this.mood = Math.max(0, this.mood - MOOD_DECAY * ticks)
+              this.health = Math.max(0, this.health - 5 * hours)
+              if (this.health <= 0) this.alive = false
+              if (hours >= 1) {
+                this.showNotif('离开' + hours + '小时，状态下降了')
+              } else if (minutes >= 1) {
+                this.showNotif('离开' + minutes + '分钟，状态下降了')
+              }
+            } else if (this.alive) {
+              this.showNotif('欢迎回来！')
+            }
+          } catch (e) {
+            // 存档损坏，重新开始
+          }
+        }
+        this.updateBars()
+        // 离线恢复后检查睡眠状态（两者都为0才睡眠，鸡蛋阶段不睡眠）
+        if (this.alive && this.hunger <= 0 && this.thirst <= 0 && this.stage >= 1) {
+          this.sleeping = true
+        }
+        this.updateBtnLabels()
+        this.startGameLoop()
+        this.startAnim()
+      },
+      fail: () => {
+        this.updateBars()
+        // 离线恢复后检查睡眠状态（两者都为0才睡眠，鸡蛋阶段不睡眠）
+        if (this.alive && this.hunger <= 0 && this.thirst <= 0 && this.stage >= 1) {
+          this.sleeping = true
+        }
+        this.updateBtnLabels()
+        this.startGameLoop()
+        this.startAnim()
+      }
+    })
+  },
+
+  saveGame() {
+    // 立即写入，不做防抖——手环进程随时可能被系统杀掉
+    this._saveNow()
+  },
+
+  _saveNow() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer)
+      this._saveTimer = null
+    }
+    const data = {
+      stage: this.stage,
+      age: this.age,
+      hunger: this.hunger,
+      thirst: this.thirst,
+      mood: this.mood,
+      health: this.health,
+      alive: this.alive,
+      tickCount: this.tickCount,
+      bgColorIndex: this.bgColorIndex,
+      evolutionPath: this.evolutionPath || '',
+      _evoBranchTick: this._evoBranchTick || 0,
+      masteredPaths: this.masteredPaths || [],
+      lastSave: Date.now()
+    }
+    console.log("Save data", data)
+    storage.set({
+      key: STORAGE_KEY,
+      value: JSON.stringify(data)
+    })
+  },
+
+  startGameLoop() {
+    this._gameTimer = setInterval(() => {
+      if (!this.alive) return
+      this.gameTick()
+    }, TICK_MS)
+  },
+
+  // 穿越到下一阶段
+  skipToNextStage() {
+    this.showRestart = false
+    if (!this.alive) return
+    if (this.stage === 0) {
+      // 蛋→破壳，直接让年龄满足条件
+      this.age = 2
+      this.tickCount += 2 * TICKS_PER_DAY
+    } else if (this.stage === 1) {
+      // 破壳→小鸡
+      this.age = 4
+      this.tickCount += 4 * TICKS_PER_DAY
+    } else if (this.stage === 2) {
+      // 小鸡→成年鸡
+      this.age = 10
+      this.tickCount += 10 * TICKS_PER_DAY
+      this.health = Math.max(this.health, 60)
+    } else if (this.stage === 3 && this.evolutionPath) {
+      // 进化分支：直接加满精通进度
+      this._evoBranchTick = 18 * TICKS_PER_DAY
+      this.showMsg('我已悟道！' + (this.evolutionPath === 'study' ? '读书破万卷！' : this.evolutionPath === 'sports' ? '更强壮了！' : this.evolutionPath === 'beauty' ? '更美丽了！' : this.evolutionPath === 'coding' ? '代码跑通了！' : this.evolutionPath === 'cooking' ? '满汉全席出炉！' : '明心见性了！'))
+      this.updateBars()
+      this.saveGame()
+      return
+    } else {
+      this.showMsg('先选择进化方向吧！')
+      return
+    }
+    this.checkGrowth()
+    this.updateBars()
+    this.saveGame()
+  },
+
+  gameTick() {
+    // 弹窗打开时暂停计时，防止宠物在弹窗阶段死亡
+    if (this.showMasteryPopup || this.showEvolutionChoice) {
+      this.updateBars()
+      return
+    }
+    this.tickCount++
+
+    // 数值衰减
+    this.hunger = Math.max(0, this.hunger - HUNGER_DECAY)
+    this.thirst = Math.max(0, this.thirst - THIRST_DECAY)
+    this.mood = Math.max(0, this.mood - MOOD_DECAY)
+
+    // 饥渴影响心情
+    if (this.hunger < 30 || this.thirst < 30) {
+      this.mood = Math.max(0, this.mood - 3)
+    }
+
+    // 极度饥渴掉血
+    if (this.hunger < HEALTH_DECAY_THRESHOLD || this.thirst < HEALTH_DECAY_THRESHOLD) {
+      if (this.tickCount % 6 === 0) {
+        this.health = Math.max(0, this.health - HEALTH_DECAY)
+      }
+    }
+
+    // 饱食值与口渴值都降至0时进入睡眠模式（鸡蛋阶段不睡眠）
+    if (this.hunger <= 0 && this.thirst <= 0 && this.stage >= 1) {
+      if (!this.sleeping) {
+        this.sleeping = true
+        this._sleepTickSkip = 0
+        this.showMsg('又饿又渴，先睡了...')
+      }
+    } else {
+      this.sleeping = false
+    }
+
+    // 睡眠时进化速度变为 1/5（跳过 4/5 的 tick）
+    if (this.sleeping) {
+      this._sleepTickSkip = (this._sleepTickSkip || 0) + 1
+      if (this._sleepTickSkip % 5 !== 0) {
+        this.tickCount--  // 撤销开头的 ++，后续逻辑等效于没进这个tick
+      }
+    }
+
+    // 死亡检测
+    if (this.health <= 0) {
+      this.alive = false
+      this.showMsg('宠物离开了...')
+    }
+
+    // 年龄增长
+    if (this.tickCount % TICKS_PER_DAY === 0) {
+      this.age++
+      this.checkGrowth()
+    }
+
+    // 进化分支进度累积（选择分支后开始计数）
+    if (this.stage === 3 && this.evolutionPath) {
+      this._evoBranchTick++
+      // 精通检测（仅触发一次）
+      const branchTotalTicks = 18 * TICKS_PER_DAY
+      if (!this._masteryTriggered && this._evoBranchTick >= branchTotalTicks) {
+        this._masteryTriggered = true
+        if (!this.masteredPaths.includes(this.evolutionPath)) {
+          this.masteredPaths = this.masteredPaths.concat([this.evolutionPath])
+        }
+        const pathNames = { study: '博士鸡', sports: '肌肉鸡', beauty: '模特鸡', coding: '架构鸡', cooking: '厨神鸡', zen: '禅师鸡' }
+        this.masteredPathName = pathNames[this.evolutionPath] || this.evolutionPath
+        this.allPathsMastered = ALL_EVO_PATHS.every(p => this.masteredPaths.includes(p))
+        this.showMasteryPopup = true
+      }
+    }
+
+    this.updateBars()
+    this.saveGame()
+  },
+
+  checkGrowth() {
+    if (this.stage === 0 && this.age >= 2) {
+      this.stage = 1
+      this.showMsg('蛋开始破壳！')
+    } else if (this.stage === 1 && this.age >= 4) {
+      this.stage = 2
+      this.showMsg('小鸡出生了！')
+    } else if (this.stage === 2 && this.age >= 10 && this.health >= 60) {
+      this.stage = 3
+      this.showMsg('成长为成年鸡！')
+      // 延迟弹出进化分支选择
+      setTimeout(() => {
+        this.showEvolutionChoice = true
+      }, 1000)
+    }
+  },
+
+  updateBars() {
+    this.hungerPercent = this.hunger
+    this.thirstPercent = this.thirst
+    this.moodPercent = this.mood
+    this.healthPercent = this.health
+
+    // 进化进度（基于 tick 粒度的百分比，每 5 秒更新一次）
+    const ticksPerDay = TICKS_PER_DAY
+    const branchTotalTicks = 18 * ticksPerDay  // 进化分支精通所需 ticks
+    if (this.stage === 0) {
+      // 蛋阶段：2天 = 24 ticks
+      this.evolvePercent = Math.round(Math.min(100, (this.tickCount / (2 * ticksPerDay)) * 100))
+    } else if (this.stage === 1) {
+      // 破壳阶段：2天 = 24 ticks（从 tick 24 开始）
+      const stageTicks = this.tickCount - 2 * ticksPerDay
+      this.evolvePercent = Math.round(Math.min(100, (stageTicks / (2 * ticksPerDay)) * 100))
+    } else if (this.stage === 2) {
+      // 小鸡阶段：6天 + 健康 >= 60（从 tick 48 开始）
+      const stageTicks = this.tickCount - 4 * ticksPerDay
+      const ageProgress = Math.min(100, (stageTicks / (6 * ticksPerDay)) * 100)
+      const healthFactor = this.health >= 60 ? 100 : (this.health / 60) * 100
+      this.evolvePercent = Math.round(Math.min(ageProgress, healthFactor))
+    } else if (this.stage === 3 && this.evolutionPath) {
+      // 进化分支阶段：从选择分支开始计数，18天 = 216 ticks 完成（成年后速度1/3）
+      const branchTicks = Math.min(this._evoBranchTick, branchTotalTicks)
+      this.evolvePercent = Math.round((branchTicks / branchTotalTicks) * 100)
+    } else if (this.stage === 3) {
+      this.evolvePercent = 100
+    } else {
+      this.evolvePercent = 100
+    }
+    this.evolveWidth = 'width:' + this.evolvePercent + '%'
+
+    // 阶段文字与外观：仅当当前分支精通时才显示专属造型，否则显示成年鸡
+    const stageLabels = ['EGG', 'HATCH!', 'CHICK', 'HEN!']
+    const pathLabels = { study: '博士鸡', sports: '肌肉鸡', beauty: '模特鸡', coding: '架构鸡', cooking: '厨神鸡', zen: '禅师鸡' }
+    const pathHenSrc = { study: 'pet-chicken-study.png', sports: 'pet-hen.png', beauty: 'pet-hen.png', coding: 'pet-hen.png', cooking: 'pet-hen.png', zen: 'pet-hen.png' }
+    if (this.stage === 3 && this.evolutionPath && this._evoBranchTick >= branchTotalTicks) {
+      this.stageText = pathLabels[this.evolutionPath] || 'HEN!'
+      this.henSrc = pathHenSrc[this.evolutionPath] || 'pet-hen.png'
+    } else if (this.stage === 3) {
+      this.stageText = 'HEN!'
+      this.henSrc = 'pet-hen.png'
+    } else {
+      this.stageText = stageLabels[this.stage] || 'EGG'
+    }
+
+    // 蛋阶段时底部标签改为温度/湿度；非蛋阶段由进化分支决定
+    if (this.stage === 0) {
+      this.labelFood = '温度'
+      this.labelWater = '湿度'
+      this.labelMood = '心情'
+      this.labelHealth = '生命'
+      this.statFoodIcon = 'icon-temp.png'
+      this.statWaterIcon = 'icon-humid.png'
+      this.statMoodIcon = 'icon-mood.png'
+      this.statHealthIcon = 'icon-hp.png'
+    } else {
+      this.updateBtnLabels()
+    }
+  },
+
+  startAnim() {
+    let frame = 0
+    let wingCounter = 0
+    this._animTimer = setInterval(() => {
+      frame++
+      wingCounter++
+
+      // 蛋摇晃
+      if (this.stage === 0) {
+        if (this.age >= 1) {
+          this.eggTilt = Math.sin(frame * 0.3) * 8
+        } else {
+          this.eggTilt = Math.sin(frame * 0.1) * 3
+        }
+      }
+
+      // 破壳阶段也上下浮动
+      if (this.stage === 1) {
+        this.chickBob = Math.sin(frame * 0.2) * 2
+      }
+
+      // 小鸡/成年鸡上下浮动 & 翅膀扇动
+      if (this.stage >= 2) {
+        this.chickBob = Math.sin(frame * 0.2) * 3
+        // 心情好拍翅膀（每4帧切换一次）；已有精通分支或当前精通的不拍（用专属造型）
+        const branchMastered = this.stage === 3 && (this.masteredPaths.length > 0 || (this.evolutionPath && this.evolvePercent >= 100))
+        if (this.mood > 60 && wingCounter % 4 === 0 && !branchMastered) {
+          const flapping = Math.floor(wingCounter / 4) % 2 === 0
+          this.chickSrc = flapping ? 'pet-chick-flap.png' : 'pet-chick.png'
+          this.henSrc = flapping ? 'pet-hen-flap.png' : 'pet-hen.png'
+        } else if (this.mood <= 60 && !branchMastered) {
+          this.chickSrc = 'pet-chick.png'
+          this.henSrc = 'pet-hen.png'
+        }
+      }
+
+      // 动作动画衰减
+      if (this.animScale !== 1) {
+        this.animScale = 1 + (this.animScale - 1) * 0.82
+        if (Math.abs(this.animScale - 1) < 0.02) this.animScale = 1
+      }
+      if (this.animShake !== 0) {
+        this.animShake *= -0.7
+        if (Math.abs(this.animShake) < 0.5) this.animShake = 0
+      }
+      if (this.animPetTilt !== 0) {
+        this.animPetTilt *= 0.85
+        if (Math.abs(this.animPetTilt) < 0.5) this.animPetTilt = 0
+      }
+
+      // 睡眠图标切换（每6帧切换一次）
+      if (this.sleeping && frame % 6 === 0) {
+        this.sleepIconSrc = this.sleepIconSrc === 'icon-sleep-1.png' ? 'icon-sleep-2.png' : 'icon-sleep-1.png'
+      }
+    }, 120)
+  },
+
+  showMsg(text) {
+    if (this._msgTimer) clearTimeout(this._msgTimer)
+    this.actionMsg = text
+    this.msgOpacity = 1
+    this._msgTimer = setTimeout(() => {
+      this.msgOpacity = 0
+    }, 2000)
+  },
+
+  showNotif(text) {
+    if (this._notifTimer) clearTimeout(this._notifTimer)
+    this.notifMsg = text
+    this.notifOpacity = 1
+    this._notifTimer = setTimeout(() => {
+      this.notifOpacity = 0
+    }, 3000)
+  },
+
+  toggleDebug() {
+    this.debugEnabled = !this.debugEnabled
+    if (this.debugEnabled) {
+      const buf = this._debugBuffer.slice()
+      this._debugBuffer = []
+      const initLines = buf.slice(-4)
+      initLines.push('调试模式已开启')
+      this.debugLogs = initLines
+      this.debugText = this.debugLogs.join('\n')
+    } else {
+      this.debugLogs = []
+      this.debugText = ''
+      this._debugBuffer = []
+    }
+  },
+
+  logDebug(text) {
+    if (this.debugEnabled) {
+      this.debugLogs.push(text)
+      if (this.debugLogs.length > 5) {
+        this.debugLogs.splice(0, this.debugLogs.length - 5)
+      }
+      this.debugText = this.debugLogs.join('\n')
+    } else {
+      // 调试未开启时先缓冲，最多存 10 条
+      this._debugBuffer.push(text)
+      if (this._debugBuffer.length > 10) {
+        this._debugBuffer.splice(0, this._debugBuffer.length - 10)
+      }
+    }
+  },
+
+  feedFood() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    if (this.hunger >= 95) {
+      if (this.evolutionPath === 'study') {
+        this.showMsg('知识已经装满了！')
+      } else if (this.evolutionPath === 'sports') {
+        this.showMsg('不能再吃了，会胖！')
+      } else if (this.evolutionPath === 'beauty') {
+        this.showMsg('吃饱了，再吃会胖的！')
+      } else if (this.evolutionPath === 'coding') {
+        this.showMsg('代码已经写不下了！')
+      } else if (this.evolutionPath === 'cooking') {
+        this.showMsg('食材都用光了！')
+      } else if (this.evolutionPath === 'zen') {
+        this.showMsg('食不过饱，修行之道')
+      } else {
+        this.showMsg('吃不下了！')
+      }
+      return
+    }
+    this.hunger = Math.min(100, this.hunger + 25)
+    this.mood = Math.min(100, this.mood + 5)
+    if (this.sleeping) this.sleeping = false
+    // 不同进化分支的提示语不同
+    if (this.evolutionPath === 'study') {
+      this.showMsg('读书使人进步！知识点+1')
+    } else if (this.evolutionPath === 'sports') {
+      this.showMsg('吃饱才有力气训练！')
+    } else if (this.evolutionPath === 'beauty') {
+      this.showMsg('吃出好气色~')
+    } else if (this.evolutionPath === 'coding') {
+      this.showMsg('边吃边写bug，效率翻倍！')
+    } else if (this.evolutionPath === 'cooking') {
+      this.showMsg('食材新鲜，味道一定不错！')
+    } else if (this.evolutionPath === 'zen') {
+      this.showMsg('一粥一饭，皆是修行')
+    } else {
+      this.showMsg('啄啄！真好吃！')
+    }
+    this.animScale = 1.2
+    this.animPetTilt = -12
+    setTimeout(() => { this.animPetTilt = 2 }, 240)
+    setTimeout(() => { this.animPetTilt = -10 }, 480)
+    setTimeout(() => { this.animPetTilt = 2 }, 720)
+    setTimeout(() => { this.animPetTilt = 0 }, 960)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  feedWater() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    if (this.thirst >= 95) {
+      if (this.evolutionPath === 'study') {
+        this.showMsg('墨水快喝饱了！')
+      } else if (this.evolutionPath === 'sports') {
+        this.showMsg('喝够了，再喝要跑不动了！')
+      } else if (this.evolutionPath === 'beauty') {
+        this.showMsg('水已经喝得饱饱的了~')
+      } else if (this.evolutionPath === 'coding') {
+        this.showMsg('咖啡因已经超标了！')
+      } else if (this.evolutionPath === 'cooking') {
+        this.showMsg('高汤已经熬够了！')
+      } else if (this.evolutionPath === 'zen') {
+        this.showMsg('饮水思源，知足常乐')
+      } else {
+        this.showMsg('喝不下了！')
+      }
+      return
+    }
+    this.thirst = Math.min(100, this.thirst + 25)
+    this.mood = Math.min(100, this.mood + 5)
+    if (this.sleeping) this.sleeping = false
+    // 不同进化分支的提示语不同
+    if (this.evolutionPath === 'study') {
+      this.showMsg('写字练心静，一笔一划都是进步！')
+    } else if (this.evolutionPath === 'sports') {
+      this.showMsg('补水很重要，再来一杯！')
+    } else if (this.evolutionPath === 'beauty') {
+      this.showMsg('水润肌肤，美美哒~')
+    } else if (this.evolutionPath === 'coding') {
+      this.showMsg('喝杯咖啡继续改bug！')
+    } else if (this.evolutionPath === 'cooking') {
+      this.showMsg('高汤是厨艺的灵魂！')
+    } else if (this.evolutionPath === 'zen') {
+      this.showMsg('清茶一盏，禅意盎然')
+    } else {
+      this.showMsg('咕噜咕噜~')
+    }
+    this.animScale = 1.2
+    this.animPetTilt = -10
+    setTimeout(() => { this.animPetTilt = 3 }, 300)
+    setTimeout(() => { this.animPetTilt = -8 }, 600)
+    setTimeout(() => { this.animPetTilt = 0 }, 900)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  giveShot() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    if (this.health >= 95) {
+      if (this.evolutionPath === 'study') {
+        this.showMsg('已经学富五车了！')
+      } else if (this.evolutionPath === 'sports') {
+        this.showMsg('已经很强壮了！')
+      } else if (this.evolutionPath === 'beauty') {
+        this.showMsg('已经很完美了！')
+      } else if (this.evolutionPath === 'coding') {
+        this.showMsg('代码已经没有bug了！')
+      } else if (this.evolutionPath === 'cooking') {
+        this.showMsg('已经天下第一厨了！')
+      } else if (this.evolutionPath === 'zen') {
+        this.showMsg('已经大彻大悟了！')
+      } else {
+        this.showMsg('身体很健康！')
+      }
+      return
+    }
+    this.health = Math.min(100, this.health + 20)
+    this.mood = Math.max(0, this.mood - 10)
+    if (this.evolutionPath === 'study') {
+      this.showMsg('刷题刷到飞起！')
+    } else if (this.evolutionPath === 'sports') {
+      this.showMsg('忍着点，包扎一下就好了！')
+    } else if (this.evolutionPath === 'beauty') {
+      this.showMsg('整容有风险，动刀需谨慎！')
+    } else if (this.evolutionPath === 'coding') {
+      this.showMsg('重构代码，痛并快乐着！')
+    } else if (this.evolutionPath === 'cooking') {
+      this.showMsg('被菜刀切到手了！快包扎！')
+    } else if (this.evolutionPath === 'zen') {
+      this.showMsg('苦修也是修行的一部分')
+    } else {
+      this.showMsg('啾啾！好痛！')
+    }
+    this.animScale = 0.9
+    this.animShake = 0
+    this.animPetTilt = 5
+    setTimeout(() => {
+      this.animScale = 0.75
+      this.animShake = -8
+    }, 300)
+    setTimeout(() => {
+      this.animShake = 6
+    }, 420)
+    setTimeout(() => {
+      this.animShake = -4
+      this.animScale = 0.85
+    }, 540)
+    setTimeout(() => {
+      this.animPetTilt = 0
+    }, 1000)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  onAgeTap() {
+    this._ageTapCount++
+    if (this._ageTapTimer) clearTimeout(this._ageTapTimer)
+    this._ageTapTimer = setTimeout(() => {
+      this._ageTapCount = 0
+      this.showRestart = false
+    }, 2000)
+    if (this._ageTapCount >= 3) {
+      this._ageTapCount = 0
+      this.showRestart = !this.showRestart
+    }
+  },
+
+  resetGame() {
+    this.showRestart = false
+    this.alive = true
+    this.stage = 0
+    this.age = 0
+    this.hunger = 80
+    this.thirst = 80
+    this.mood = 70
+    this.health = 100
+    this.tickCount = 0
+    this.sleeping = false
+    this.evolvePercent = 0
+    this.bgColorIndex = 0
+    this.bgColor = this.bgColors[0]
+    this.showEvolutionChoice = false
+    this.evolutionPath = ''
+    this._evoBranchTick = 0
+    this.masteredPaths = []
+    this._masteryTriggered = false
+    this.showMasteryPopup = false
+    this.updateBtnLabels()
+    storage.delete({ key: STORAGE_KEY })
+    this.showMsg('已重新开始！')
+    this.updateBars()
+  },
+
+  revivePet() {
+    this.alive = true
+    this.stage = 0
+    this.age = 0
+    this.hunger = 80
+    this.thirst = 80
+    this.mood = 70
+    this.health = 100
+    this.tickCount = 0
+    this.sleeping = false
+    this.evolvePercent = 0
+    this.showEvolutionChoice = false
+    this.evolutionPath = ''
+    this._evoBranchTick = 0
+    this.masteredPaths = []
+    this._masteryTriggered = false
+    this.showMasteryPopup = false
+    this.updateBtnLabels()
+    this.showMsg('宠物复活了！')
+    this.showNotif('新的生命开始了')
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 选择进化分支
+  chooseEvolution(path) {
+    this.showEvolutionChoice = false
+    this.evoFromMastery = false
+    this.evolutionPath = path
+    this._evoBranchTick = 0
+    this._masteryTriggered = false
+    this.updateBtnLabels()
+
+    const pathNames = {
+      study: '学习',
+      sports: '运动',
+      beauty: '选美',
+      coding: '编程',
+      cooking: '厨艺',
+      zen: '修禅',
+    }
+    this.showNotif('进化方向：' + (pathNames[path] || path) + '！')
+    this.showMsg('向着' + (pathNames[path] || path) + '迈进！')
+
+    // 不同分支给不同初始加成
+    if (path === 'study') {
+      this.mood = Math.min(100, this.mood + 15)
+    } else if (path === 'sports') {
+      this.health = Math.min(100, this.health + 15)
+    } else if (path === 'beauty') {
+      this.mood = Math.min(100, this.mood + 25)
+    } else if (path === 'coding') {
+      this.mood = Math.min(100, this.mood + 20)
+    } else if (path === 'cooking') {
+      this.mood = Math.min(100, this.mood + 10)
+      this.hunger = Math.min(100, this.hunger + 10)
+    } else if (path === 'zen') {
+      this.health = Math.min(100, this.health + 20)
+    }
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 精通弹窗：继续选择其它方向
+  continueEvolution(choose) {
+    this.showMasteryPopup = false
+    if (choose) {
+      this.evoFromMastery = true
+      this.showEvolutionChoice = true
+      this.showNotif('选择一个新方向继续修行吧！')
+    } else {
+      this.showNotif('专精于' + this.masteredPathName + '，已无敌手！')
+    }
+  },
+
+  // 进化弹窗辅助函数
+  isMastered(path) {
+    return this.masteredPaths.indexOf(path) >= 0
+  },
+  tryChooseEvolution(path) {
+    if (this.isMastered(path)) return
+    this.chooseEvolution(path)
+  },
+  getEvoIcon(path) {
+    if (this.isMastered(path)) {
+      return path === 'study' ? 'pet-chicken-study.png' : path === 'sports' ? 'pet-chicken-sport.png' : path === 'beauty' ? 'pet-chicken-beauty.png' : path === 'coding' ? 'pet-chicken-program.png' : path === 'cooking' ? 'pet-chicken-cook.png' : path === 'zen' ? 'pet-chicken-zen.png' : 'icon-' + path + '.png'
+    }
+    return path === 'coding' ? 'icon-code.png' : path === 'cooking' ? 'icon-cook.png' : 'icon-' + path + '.png'
+  },
+  getEvoDesc(path) {
+    if (this.isMastered(path)) {
+      const masteredLabels = { study: '博士鸡', sports: '肌肉鸡', beauty: '模特鸡', coding: '架构鸡', cooking: '厨神鸡', zen: '禅师鸡' }
+      return masteredLabels[path] || ''
+    }
+    const descs = { study: '智慧过人', sports: '体格强健', beauty: '颜值担当', coding: '码力全开', cooking: '厨艺精湛', zen: '明心见性' }
+    return descs[path] || ''
+  },
+
+  // 根据进化分支更新按钮文本/图标及状态栏标签
+  updateBtnLabels() {
+    if (this.evolutionPath === 'study') {
+      this.btn1Label = '读书'
+      this.btn1Icon = 'icon-book.png'
+      this.btn2Label = '写字'
+      this.btn2Icon = 'icon-write.png'
+      this.btn3Label = '思考'
+      this.btn3Icon = 'icon-think.png'
+      this.btn4Label = '刷题'
+      this.btn4Icon = 'icon-exam.png'
+      this.labelFood = '学识'
+      this.labelWater = '文采'
+      this.labelMood = '灵感'
+      this.labelHealth = '成绩'
+    } else if (this.evolutionPath === 'sports') {
+      this.btn1Label = '加餐'
+      this.btn1Icon = 'icon-food.png'
+      this.btn2Label = '补水'
+      this.btn2Icon = 'icon-water.png'
+      this.btn3Label = '训练'
+      this.btn3Icon = 'icon-train.png'
+      this.btn4Label = '包扎'
+      this.btn4Icon = 'icon-bandage.png'
+      this.labelFood = '体能'
+      this.labelWater = '水分'
+      this.labelMood = '斗志'
+      this.labelHealth = '耐力'
+    } else if (this.evolutionPath === 'beauty') {
+      this.btn1Label = '保养'
+      this.btn1Icon = 'icon-skin.png'
+      this.btn2Label = '护肤'
+      this.btn2Icon = 'icon-glow.png'
+      this.btn3Label = '走秀'
+      this.btn3Icon = 'icon-catwalk.png'
+      this.btn4Label = '整容'
+      this.btn4Icon = 'icon-scalpel.png'
+      this.labelFood = '食养'
+      this.labelWater = '水润'
+      this.labelMood = '自信'
+      this.labelHealth = '魅力'
+    } else if (this.evolutionPath === 'coding') {
+      this.btn1Label = '编程'
+      this.btn1Icon = 'icon-coding-btn.png'
+      this.btn2Label = '调试'
+      this.btn2Icon = 'icon-debug.png'
+      this.btn3Label = '分享'
+      this.btn3Icon = 'icon-share.png'
+      this.btn4Label = '重构'
+      this.btn4Icon = 'icon-refactor.png'
+      this.labelFood = '代码'
+      this.labelWater = '逻辑'
+      this.labelMood = '灵感'
+      this.labelHealth = '能力'
+    } else if (this.evolutionPath === 'cooking') {
+      this.btn1Label = '备菜'
+      this.btn1Icon = 'icon-prep.png'
+      this.btn2Label = '烹饪'
+      this.btn2Icon = 'icon-fry.png'
+      this.btn3Label = '摆盘'
+      this.btn3Icon = 'icon-plate.png'
+      this.btn4Label = '创新'
+      this.btn4Icon = 'icon-recipe.png'
+      this.labelFood = '刀工'
+      this.labelWater = '火候'
+      this.labelMood = '创意'
+      this.labelHealth = '厨艺'
+      this.statFoodIcon = 'icon-prep.png'
+      this.statWaterIcon = 'icon-cook-fire.png'
+      this.statMoodIcon = 'icon-cook-idea.png'
+      this.statHealthIcon = 'icon-cook-chef.png'
+    } else if (this.evolutionPath === 'zen') {
+      this.btn1Label = '冥想'
+      this.btn1Icon = 'icon-zen-meditate.png'
+      this.btn2Label = '打坐'
+      this.btn2Icon = 'icon-zen-sit.png'
+      this.btn3Label = '悟道'
+      this.btn3Icon = 'icon-zen-enlighten.png'
+      this.btn4Label = '诵经'
+      this.btn4Icon = 'icon-zen-chant.png'
+      this.labelFood = '禅心'
+      this.labelWater = '定力'
+      this.labelMood = '法喜'
+      this.labelHealth = '慧命'
+      this.statFoodIcon = 'icon-zen-heart.png'
+      this.statWaterIcon = 'icon-zen-focus.png'
+      this.statMoodIcon = 'icon-zen-bliss.png'
+    } else {
+      this.btn1Label = '喂食'
+      this.btn1Icon = 'icon-food.png'
+      this.btn2Label = '喂水'
+      this.btn2Icon = 'icon-water.png'
+      this.btn3Label = '玩耍'
+      this.btn3Icon = 'icon-play.png'
+      this.btn4Label = '打针'
+      this.btn4Icon = 'icon-shot.png'
+      this.labelFood = '饱食'
+      this.labelWater = '口渴'
+      this.labelMood = '心情'
+      this.labelHealth = '生命'
+      this.statFoodIcon = 'icon-food.png'
+      this.statWaterIcon = 'icon-water.png'
+      this.statMoodIcon = 'icon-mood.png'
+      this.statHealthIcon = 'icon-hp.png'
+    }
+  },
+
+  // 第4个按钮点击派发
+  btn4Click() {
+    if (this.evolutionPath === 'study') {
+      this.studyThink()
+    } else if (this.evolutionPath === 'sports') {
+      this.trainRun()
+    } else if (this.evolutionPath === 'beauty') {
+      this.beautyWalk()
+    } else if (this.evolutionPath === 'coding') {
+      this.codeDeploy()
+    } else if (this.evolutionPath === 'cooking') {
+      this.cookingCreate()
+    } else if (this.evolutionPath === 'zen') {
+      this.zenEnlighten()
+    } else {
+      this.playWith()
+    }
+  },
+
+  // 学习鸡：思考
+  studyThink() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 15)
+    this.hunger = Math.max(0, this.hunger - 3)
+    this.thirst = Math.max(0, this.thirst - 3)
+    this.showMsg('嗯...这个问题很深奥！')
+    this.animScale = 1.12
+    this.animShake = 2
+    setTimeout(() => { this.animShake = 0 }, 400)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 运动鸡：训练
+  trainRun() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 10)
+    this.health = Math.min(100, this.health + 5)
+    this.hunger = Math.max(0, this.hunger - 8)
+    this.thirst = Math.max(0, this.thirst - 8)
+    this.showMsg('跑起来！燃烧卡路里！')
+    this.animScale = 1.3
+    this.animShake = 8
+    setTimeout(() => { this.animShake = 0 }, 500)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 模特鸡：走秀
+  beautyWalk() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 25)
+    this.hunger = Math.max(0, this.hunger - 3)
+    this.thirst = Math.max(0, this.thirst - 3)
+    this.showMsg('看我漂亮吗？哒哒哒~')
+    this.animScale = 1.5
+    this.animPetTilt = -8
+    setTimeout(() => { this.animPetTilt = 6 }, 200)
+    setTimeout(() => { this.animPetTilt = -4 }, 400)
+    setTimeout(() => { this.animPetTilt = 0 }, 600)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 编程鸡：分享
+  codeDeploy() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 20)
+    this.hunger = Math.max(0, this.hunger - 5)
+    this.thirst = Math.max(0, this.thirst - 5)
+    this.health = Math.min(100, this.health + 3)
+    this.showMsg('分享一下我的代码，大家来看看！')
+    this.animScale = 1.4
+    this.animShake = 4
+    setTimeout(() => { this.animShake = 0 }, 400)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 厨艺鸡：创新
+  cookingCreate() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 15)
+    this.hunger = Math.max(0, this.hunger - 5)
+    this.thirst = Math.max(0, this.thirst - 5)
+    this.health = Math.min(100, this.health + 5)
+    this.showMsg('试试新菜式，说不定有惊喜！')
+    this.animScale = 1.3
+    this.animShake = 3
+    this.animPetTilt = -5
+    setTimeout(() => { this.animPetTilt = 3 }, 200)
+    setTimeout(() => { this.animPetTilt = 0 }, 400)
+    setTimeout(() => { this.animShake = 0 }, 500)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 修禅鸡：悟道
+  zenEnlighten() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 10)
+    this.health = Math.min(100, this.health + 10)
+    this.hunger = Math.max(0, this.hunger - 2)
+    this.thirst = Math.max(0, this.thirst - 2)
+    this.showMsg('色即是空，空即是色...悟了！')
+    this.animScale = 1.08
+    this.animPetTilt = -3
+    setTimeout(() => { this.animPetTilt = 0 }, 600)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  playWith() {
+    if (!this.alive) {
+      this.showMsg('宠物已离世...')
+      return
+    }
+    this.mood = Math.min(100, this.mood + 20)
+    this.hunger = Math.max(0, this.hunger - 5)
+    this.thirst = Math.max(0, this.thirst - 5)
+    this.showMsg('啾啾啾！好开心！')
+    this.animScale = 1.5
+    this.animShake = 6
+    setTimeout(() => { this.animShake = 3 }, 120)
+    setTimeout(() => { this.animShake = -3 }, 240)
+    setTimeout(() => { this.animShake = 2 }, 360)
+    setTimeout(() => { this.animShake = 0 }, 480)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  eggSun() {
+    this.hunger = Math.min(100, this.hunger + 20)
+    this.mood = Math.min(100, this.mood + 5)
+    this.showMsg('阳光暖洋洋~')
+    this.animScale = 1.2
+    this.updateBars()
+    this.saveGame()
+  },
+
+  eggRain() {
+    this.thirst = Math.min(100, this.thirst + 20)
+    this.mood = Math.min(100, this.mood + 5)
+    this.showMsg('雨露滋润~')
+    this.animScale = 1.2
+    this.updateBars()
+    this.saveGame()
+  },
+
+  eggMusic() {
+    this.mood = Math.min(100, this.mood + 25)
+    this.showMsg('音乐真好听~')
+    this.animScale = 1.3
+    this.animShake = 3
+    this.updateBars()
+    this.saveGame()
+  },
+
+  eggPet() {
+    this.health = Math.min(100, this.health + 15)
+    this.mood = Math.min(100, this.mood + 10)
+    this.showMsg('轻轻抚摸~')
+    this.animScale = 1.15
+    this.animPetTilt = -5
+    setTimeout(() => { this.animPetTilt = 0 }, 400)
+    this.updateBars()
+    this.saveGame()
+  },
+
+  // 点击宠物互动——不同阶段随机台词
+  petInteract() {
+    if (!this.alive) {
+      this.showMsg('已经听不到它的声音了...')
+      return
+    }
+    if (this.sleeping) {
+      const sleepMsgs = [
+        '我又饿又累，快点喂我吧...',
+        '饿得咕咕叫，没力气动了...',
+        '好饿好渴，快给我吃的喝的...',
+        '梦里都是好吃的...快喂我呀！',
+        '肚子空空的，先睡一觉保存体力...',
+      ]
+      this.showMsg(sleepMsgs[Math.floor(Math.random() * sleepMsgs.length)])
+      return
+    }
+
+    const stageMsgs = {
+      0: [
+        '别着急，我很快就出来了！',
+        '里面好温暖，再让我待一会儿~',
+        '咚咚咚！有人在吗？',
+        '我在努力长大呢，等着瞧吧！',
+        '嘘——我正在孵化中...',
+        '外面的世界是什么样的呢？',
+        '再晒晒太阳，我就能破壳啦！',
+        '你听，是不是有啄壳的声音？',
+      ],
+      1: [
+        '哎呀，这个壳好硬！',
+        '我看到光了！再用力一点！',
+        '快出来了快出来了！再等等！',
+        '咔咔咔...这壳怎么这么结实！',
+        '外面的空气好新鲜呀！',
+        '我正在努力破壳呢，加油！',
+        '半个身子已经出来啦！',
+        '嘿咻嘿咻...马上就好！',
+      ],
+      2: [
+        '啾啾！陪我玩陪我玩！',
+        '肚肚有点饿，有没有好吃的？',
+        '今天天气真不错呀~',
+        '你摸摸我的毛，软不软？',
+        '我想唱歌给你听！啾~',
+        '我们做朋友吧！',
+        '看你一眼就被你迷住啦！',
+        '我长大以后会变成什么样子呢？',
+        '咕咕叫是因为开心啦！',
+        '飞不起来...但我可以跳！',
+      ],
+      3: [
+        '咯咯哒！今天下了几个蛋？',
+        '我是这片领地的大将军！',
+        '别看我胖，我灵活着呢！',
+        '要不要听我唱首晨歌？咯咯咯~',
+        '你的手好温暖，再摸摸我嘛~',
+        '我已经是大鸡了，保护你！',
+        '吃得饱饱的才能下好蛋！',
+        '今天心情不错，请你吃虫子！（开玩笑的）',
+        '翅膀虽小，气势要大！',
+        '我最喜欢你了！咯咯~',
+      ],
+    }
+
+    const msgs = stageMsgs[this.stage] || stageMsgs[0]
+    this.showMsg(msgs[Math.floor(Math.random() * msgs.length)])
+
+    // 加点小动画反馈
+    this.animScale = 1.12
+    if (this.stage >= 1) {
+      this.animPetTilt = -4
+      setTimeout(() => { this.animPetTilt = 0 }, 300)
+    }
+  },
+
+  testClick() {
+    this.showMsg('测试点击')
+    this.showNotif('点击了测试按钮')
+  },
+
+  onEvolveTap() {
+    // 单击切换背景色
+    this.bgColorIndex = (this.bgColorIndex + 1) % this.bgColors.length
+    this.bgColor = this.bgColors[this.bgColorIndex]
+    if (this.debugEnabled) {
+      this.logDebug('换色 #' + this.bgColorIndex + ' ' + this.bgColor)
+    }
+  },
+
+  changeBgColor() {
+    this.bgColorIndex = (this.bgColorIndex + 1) % this.bgColors.length
+    this.bgColor = this.bgColors[this.bgColorIndex]
+    if (this.debugEnabled) {
+      this.logDebug('换色 #' + this.bgColorIndex + ' ' + this.bgColor)
+    }
+  }
+}
+</script>
+
+<style>
+/* ===== LCD 屏幕基础 ===== */
+.screen {
+  width: 100%;
+  height: 100%;
+  background-color: #1c2010;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 扫描线效果 */
+.scanlines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* ===== 底部状态栏 ===== */
+.status-bar {
+  width: 100%;
+  padding: 8px 6px 8px 6px;
+  flex-direction: column;
+  align-items: center;
+  border-top-width: 1px;
+  border-top-color: #2d4a1e;
+  background-color: #000000;
+}
+
+.stat-row {
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 3px;
+  height: 22px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  width: 100%;
+}
+
+.stat-food {
+  background-color: #332200;
+}
+.stat-water {
+  background-color: #001833;
+}
+.stat-mood {
+  background-color: #1a002e;
+}
+.stat-hp {
+  background-color: #330000;
+}
+
+.stat-icon-img {
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+}
+
+.stat-label {
+  font-size: 16px;
+  color: #FFD54F;
+  width: 32px;
+  margin-right: 4px;
+}
+
+.bar-bg {
+  flex: 1;
+  height: 10px;
+  background-color: rgba(0,0,0,0.4);
+  border-radius: 5px;
+  overflow: hidden;
+  margin-right: 6px;
+}
+
+.bar-fill {
+  height: 10px;
+  border-radius: 5px;
+}
+
+.stat-food .bar-fill {
+  background-color: #FF9800;
+}
+.stat-water .bar-fill {
+  background-color: #42A5F5;
+}
+.stat-mood .bar-fill {
+  background-color: #CE93D8;
+}
+.stat-hp .bar-fill {
+  background-color: #EF5350;
+}
+
+.stat-val {
+  font-size: 17px;
+  color: #FFD54F;
+  width: 36px;
+  font-family: monospace;
+  text-align: right;
+}
+
+/* ===== 宠物展示区 ===== */
+.pet-area {
+  flex: 1;
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.msg-box {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  justify-content: center;
+  align-items: center;
+  z-index: 5;
+}
+
+.msg-text {
+  font-size: 17px;
+  color: #6db84a;
+  background-color: #1a2210;
+  padding: 2px 8px;
+  border-width: 1px;
+  border-color: #3d6525;
+  font-family: monospace;
+}
+
+.pet-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.pet-sprite {
+  position: absolute;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== 墓碑 ===== */
+.tombstone-wrap {
+  flex-direction: column;
+  align-items: center;
+  z-index: 6;
+}
+
+.tombstone-img {
+  width: 96px;
+  height: 120px;
+}
+
+.tombstone-text {
+  font-size: 16px;
+  color: #BDBDBD;
+  margin-top: 6px;
+  font-family: monospace;
+}
+
+/* ===== 隐藏功能按钮组（重新开始、穿越） ===== */
+.hidden-btn-group {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  flex-direction: row;
+  z-index: 9;
+}
+
+.restart-btn {
+  background-color: #EF5350;
+  border-width: 2px;
+  border-color: #B71C1C;
+  border-radius: 8px;
+  padding: 4px 10px;
+  margin-right: 6px;
+}
+
+.speed-btn {
+  background-color: #FF9800;
+  border-width: 2px;
+  border-color: #E65100;
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+
+.restart-text {
+  font-size: 14px;
+  color: #FFFFFF;
+  font-family: monospace;
+}
+
+.stage-label {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 17px;
+  color: #FFFFFF;
+  font-family: monospace;
+  letter-spacing: 1px;
+  z-index: 3;
+}
+
+.age-label {
+  position: absolute;
+  top: 22px;
+  right: 6px;
+  font-size: 16px;
+  color: #CCFFCC;
+  font-family: monospace;
+  z-index: 3;
+}
+
+/* ===== 进化进度条 ===== */
+.evolve-bar {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  flex-direction: row;
+  align-items: center;
+  z-index: 3;
+}
+
+.evolve-click {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
+  z-index: 4;
+}
+
+.evolve-bg {
+  width: 52px;
+  height: 8px;
+  background-color: rgba(0,0,0,0.35);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.evolve-fill {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #FFD54F, #FF9800, #FF5722);
+}
+
+.evolve-label {
+  font-size: 13px;
+  color: #CCFFCC;
+  margin-left: 4px;
+  font-family: monospace;
+}
+
+/* ===== 睡眠覆盖层 ===== */
+.sleep-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+  z-index: 8;
+  background-color: rgba(0, 0, 0, 0.35);
+}
+
+.sleep-icon {
+  width: 128px;
+  height: 128px;
+  animation: sleep-breathe 2s ease-in-out infinite;
+}
+
+@keyframes sleep-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+/* ===== 宠物精灵（图片版） ===== */
+.egg-wrap, .hatch-wrap, .chick-wrap, .hen-wrap {
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.hatch-wrap {
+  height: 100px;
+  width: 96px;
+}
+
+.pet-img {
+  width: 96px;
+  height: 96px;
+}
+
+.pet-img-hen {
+  width: 120px;
+  height: 120px;
+}
+
+/* ===== 动作叠加层 ===== */
+.action-overlay {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  margin-left: -16px;
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+  align-items: center;
+}
+
+.action-icon {
+  width: 32px;
+  height: 32px;
+}
+
+/* ===== 底部通知 ===== */
+.notif-box {
+  position: absolute;
+  bottom: 30px;
+  left: 6px;
+  z-index: 4;
+}
+
+.notif-text {
+  font-size: 15px;
+  color: #CCFFCC;
+  background-color: rgba(0,0,0,0.5);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+/* ===== 调试日志 ===== */
+.debug-box {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  margin-left: -50px;
+  width: 120px;
+  max-height: 150px;
+  flex-direction: column;
+  z-index: 99;
+  background-color: rgba(0,0,0,0.85);
+  border-width: 1px;
+  border-color: #FF6B6B;
+  padding: 3px;
+  overflow: hidden;
+}
+
+.debug-hdr {
+  font-size: 13px;
+  color: #FF6B6B;
+  background-color: rgba(0,0,0,0.8);
+  padding: 2px 4px;
+  border-radius: 2px 2px 0 0;
+  font-family: monospace;
+}
+
+.debug-log {
+  font-size: 13px;
+  color: #FFD54F;
+  background-color: rgba(0,0,0,0.7);
+  padding: 2px 4px;
+  border-radius: 0 0 2px 2px;
+  font-family: monospace;
+}
+
+/* ===== 顶部按钮栏 ===== */
+.btn-bar {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-around;
+  padding: 8px 6px 8px 6px;
+  border-bottom-width: 1px;
+  border-bottom-color: #2d4a1e;
+  background-color: #141808;
+}
+
+.action-btn {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-width: 2px;
+  border-radius: 12px;
+}
+
+.btn-food {
+  background-color: #FF9800;
+  border-color: #E65100;
+}
+.btn-food .btn-label {
+  color: #1a0800;
+}
+
+.btn-sun {
+  background-color: #42A5F5;
+  border-color: #1565C0;
+}
+.btn-sun .btn-label {
+  color: #0D2F50;
+}
+
+.btn-rain {
+  background-color: #66BB6A;
+  border-color: #2E7D32;
+}
+.btn-rain .btn-label {
+  color: #1B3D1C;
+}
+
+.btn-music {
+  background-color: #FFAB91;
+  border-color: #D84315;
+}
+.btn-music .btn-label {
+  color: #3E0800;
+}
+
+.btn-pet {
+  background-color: #CE93D8;
+  border-color: #7B1FA2;
+}
+.btn-pet .btn-label {
+  color: #2E0A3E;
+}
+
+.btn-water {
+  background-color: #42A5F5;
+  border-color: #1565C0;
+}
+.btn-water .btn-label {
+  color: #000d1a;
+}
+
+.btn-shot {
+  background-color: #EF5350;
+  border-color: #B71C1C;
+}
+.btn-shot .btn-label {
+  color: #1a0000;
+}
+
+.btn-play {
+  background-color: #66BB6A;
+  border-color: #2E7D32;
+}
+.btn-play .btn-label {
+  color: #001a00;
+}
+
+.btn-group {
+  flex-direction: row;
+  justify-content: space-around;
+  width: 100%;
+}
+
+.btn-revive {
+  background-color: #FF7043;
+  border-color: #D84315;
+  width: 120px;
+  height: 72px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-width: 2px;
+  border-radius: 12px;
+}
+.btn-revive .btn-label {
+  color: #FFFFFF;
+  font-size: 20px;
+}
+
+.btn-test {
+  background-color: #78909C;
+  border-color: #37474F;
+}
+.btn-test .btn-label {
+  color: #FFFFFF;
+}
+
+.btn-dim {
+  opacity: 0.8;
+}
+
+.btn-icon-img {
+  width: 30px;
+  height: 30px;
+}
+
+.btn-label {
+  font-size: 17px;
+  font-family: monospace;
+  margin-top: 2px;
+}
+
+/* ===== 进化分支弹窗 ===== */
+.evo-modal-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+  background-color: rgba(0, 0, 0, 0.65);
+  z-index: 20;
+}
+
+.evo-modal {
+  width: 85%;
+  background-color: #1a2210;
+  border-width: 2px;
+  border-color: #6db84a;
+  border-radius: 12px;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 12px;
+}
+
+.evo-modal-title {
+  font-size: 22px;
+  color: #FFD54F;
+  font-family: monospace;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+
+.evo-modal-sub {
+  font-size: 16px;
+  color: #BDBDBD;
+  font-family: monospace;
+  margin-bottom: 16px;
+}
+
+.evo-modal-restart {
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.evo-modal-restart-text {
+  font-size: 16px;
+  color: #FFFFFF;
+  font-family: monospace;
+  background-color: #EF5350;
+  border-width: 2px;
+  border-color: #B71C1C;
+  border-radius: 8px;
+  padding: 6px 16px;
+}
+
+.evo-modal-options {
+  flex-direction: row;
+  justify-content: space-around;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.evo-option {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  width: 80px;
+  padding: 3px 4px;
+  border-width: 1px;
+  border-color: #3d6525;
+  border-radius: 8px;
+  background-color: #0f1508;
+}
+
+.evo-option-done {
+  border-color: #FFD54F;
+  background-color: #2a3018;
+}
+
+.evo-option-icon {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+}
+
+.mastery-icon {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 8px;
+}
+
+
+
+.evo-option-name {
+  font-size: 16px;
+  color: #FFD54F;
+  font-family: monospace;
+  margin-bottom: 2px;
+}
+
+.evo-option-desc {
+  font-size: 12px;
+  color: #999999;
+  font-family: monospace;
+  text-align: center;
+}
+
+.medal-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  font-size: 14px;
+  color: #FFD54F;
+  background-color: #2a3018;
+  border-width: 1px;
+  border-color: #FFD54F;
+  border-radius: 10px;
+  width: 20px;
+  height: 20px;
+  text-align: center;
+  line-height: 20px;
+}
+</style>
